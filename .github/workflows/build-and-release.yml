@@ -28,7 +28,7 @@ on:
         required: true
         default: develop
       notes:
-        description: "Release notes. The first paragraph is what the app shows next to Install update."
+        description: "Release notes. Put ' | ' between paragraphs; the first paragraph is what the app shows next to Install update. A paragraph starting '- ' is a list item."
         required: true
       prerelease:
         description: "Pre-release (installed apps ignore it; use for a trial build)"
@@ -103,8 +103,23 @@ jobs:
           $dir = "src/UserApp/build_out"
           $files = @("$dir/DropTee-Setup-$env:V.exe", "$dir/DropTee-Setup-$env:V.exe.sha256.txt")
           foreach ($f in $files) { if (-not (Test-Path $f)) { throw "Missing $f" } }
+          # The notes box keeps one line: " | " marks a paragraph break (the
+          # app shows the first paragraph), and paragraphs starting "- " that
+          # follow each other become one list. Notes without "|" stay as typed.
+          $body = ""
+          $prevItem = $false
+          foreach ($p in ($env:NOTES -split '\s*\|\s*')) {
+            $p = $p.Trim()
+            if (-not $p) { continue }
+            $item = $p.StartsWith("- ")
+            if ($body) { $body += $(if ($item -and $prevItem) { "`n" } else { "`n`n" }) }
+            $body += $p
+            $prevItem = $item
+          }
+          "Release notes:"
+          $body
           $a = @("release", "create", "app-v$env:V") + $files + @(
-                 "--repo", $env:GITHUB_REPOSITORY, "--title", "DropTee $env:V", "--notes", $env:NOTES)
+                 "--repo", $env:GITHUB_REPOSITORY, "--title", "DropTee $env:V", "--notes", $body)
           if ($env:PRE -eq "true") { $a += "--prerelease" }
           gh @a
           if ($LASTEXITCODE -ne 0) { throw "gh release create failed" }
